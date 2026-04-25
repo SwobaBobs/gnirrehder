@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Red Herring</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #rippleCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        #herring {
+            position: fixed;
+            width: 500px;
+            height: 250px;
+            z-index: 10;
+            opacity: 0;
+            filter: drop-shadow(0 0 30px rgba(255, 0, 0, 0.9)) 
+                    brightness(1.5) 
+                    saturate(2);
+            transform: translateY(-50%);
+        }
+
+        #herring.swimming {
+            animation: swimAcross 10s ease-in-out forwards;
+        }
+
+        @keyframes swimAcross {
+            0% {
+                transform: translateX(-600px) translateY(-50%) scaleY(1);
+                opacity: 1;
+            }
+            25% {
+                transform: translateX(25vw) translateY(-60%) scaleY(0.95);
+            }
+            50% {
+                transform: translateX(50vw) translateY(-45%) scaleY(1);
+            }
+            75% {
+                transform: translateX(75vw) translateY(-55%) scaleY(0.98);
+            }
+            100% {
+                transform: translateX(calc(100vw + 600px)) translateY(-50%) scaleY(1);
+                opacity: 1;
+            }
+        }
+
+        #countdown {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #500;
+            font-family: 'Courier New', monospace;
+            font-size: 20px;
+            z-index: 5;
+            letter-spacing: 2px;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="rippleCanvas"></canvas>
+    
+    <svg id="herring" viewBox="0 0 500 250" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <linearGradient id="fishBody" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" style="stop-color:#ff3333;stop-opacity:1" />
+                <stop offset="50%" style="stop-color:#cc0000;stop-opacity:1" />
+                <stop offset="100%" style="stop-color:#990000;stop-opacity:1" />
+            </linearGradient>
+            <filter id="glow">
+                <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+                <feMerge>
+                    <feMergeNode in="coloredBlur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+            </filter>
+        </defs>
+        
+        <!-- Tail fin -->
+        <path d="M 420 125 L 490 80 L 490 170 Z" fill="#cc0000" filter="url(#glow)"/>
+        
+        <!-- Body -->
+        <ellipse cx="220" cy="125" rx="200" ry="70" fill="url(#fishBody)" filter="url(#glow)"/>
+        
+        <!-- Scales pattern -->
+        <g fill="#ff6666" opacity="0.4">
+            <circle cx="150" cy="110" r="8"/>
+            <circle cx="170" cy="115" r="8"/>
+            <circle cx="190" cy="110" r="8"/>
+            <circle cx="210" cy="120" r="8"/>
+            <circle cx="230" cy="115" r="8"/>
+            <circle cx="250" cy="125" r="8"/>
+            <circle cx="160" cy="130" r="8"/>
+            <circle cx="180" cy="135" r="8"/>
+            <circle cx="200" cy="130" r="8"/>
+            <circle cx="220" cy="140" r="8"/>
+            <circle cx="240" cy="135" r="8"/>
+            <circle cx="260" cy="145" r="8"/>
+        </g>
+        
+        <!-- Top fin -->
+        <path d="M 180 60 Q 200 20 220 55" stroke="#cc0000" stroke-width="8" fill="none" filter="url(#glow)"/>
+        <path d="M 220 55 Q 240 25 260 60" stroke="#cc0000" stroke-width="8" fill="none" filter="url(#glow)"/>
+        
+        <!-- Bottom fins -->
+        <path d="M 150 185 Q 170 220 190 190" stroke="#cc0000" stroke-width="6" fill="none" filter="url(#glow)"/>
+        <path d="M 200 190 Q 220 225 240 195" stroke="#cc0000" stroke-width="6" fill="none" filter="url(#glow)"/>
+        
+        <!-- Side fin -->
+        <path d="M 180 125 Q 150 145 170 160 Q 190 145 200 135" fill="#ff3333" filter="url(#glow)"/>
+        
+        <!-- Eye -->
+        <circle cx="80" cy="110" r="20" fill="#fff" filter="url(#glow)"/>
+        <circle cx="85" cy="108" r="12" fill="#000"/>
+        <circle cx="88" cy="105" r="4" fill="#fff"/>
+        
+        <!-- Mouth -->
+        <path d="M 40 120 Q 60 130 70 125" stroke="#660000" stroke-width="3" fill="none"/>
+        
+        <!-- Gills -->
+        <path d="M 110 90 Q 115 110 110 130" stroke="#990000" stroke-width="3" fill="none"/>
+        <path d="M 120 95 Q 125 115 120 135" stroke="#990000" stroke-width="3" fill="none"/>
+        <path d="M 130 100 Q 135 120 130 140" stroke="#990000" stroke-width="3" fill="none"/>
+    </svg>
+    
+    <div id="countdown">Next appearance: 60s</div>
+
+    <script>
+        const canvas = document.getElementById('rippleCanvas');
+        const ctx = canvas.getContext('2d');
+        const herring = document.getElementById('herring');
+        const countdown = document.getElementById('countdown');
+
+        let width, height;
+        let ripples = [];
+        let waves = [];
+        let herringY = 0;
+        let countdownSeconds = 60;
+        let waveTime = 0;
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Ambient waves that are always present
+        class Wave {
+            constructor() {
+                this.reset();
+                // Start at random position in the cycle
+                this.offset = Math.random() * Math.PI * 2;
+            }
+
+            reset() {
+                this.y = Math.random() * height;
+                this.amplitude = 20 + Math.random() * 30;
+                this.wavelength = 150 + Math.random() * 200;
+                this.speed = 0.02 + Math.random() * 0.02;
+                this.opacity = 0.05 + Math.random() * 0.1;
+                this.lineWidth = 1 + Math.random() * 2;
+            }
+
+            update() {
+                waveTime += this.speed;
+            }
+
+            draw() {
+                ctx.beginPath();
+                for (let x = 0; x < width; x += 5) {
+                    const y = this.y + Math.sin((x / this.wavelength) + waveTime + this.offset) * this.amplitude;
+                    if (x === 0) {
+                        ctx.moveTo(x, y);
+                    } else {
+                        ctx.lineTo(x, y);
+                    }
+                }
+                ctx.strokeStyle = `rgba(100, 0, 0, ${this.opacity})`;
+                ctx.lineWidth = this.lineWidth;
+                ctx.stroke();
+            }
+        }
+
+        // Create ambient waves
+        for (let i = 0; i < 8; i++) {
+            waves.push(new Wave());
+        }
+
+        class Ripple {
+            constructor(x, y, size = 'normal') {
+                this.x = x;
+                this.y = y;
+                this.radius = 0;
+                // MUCH BIGGER ripples
+                this.maxRadius = size === 'large' ? 400 : 150 + Math.random() * 150;
+                this.alpha = 0.6;
+                this.speed = size === 'large' ? 5 : 3 + Math.random() * 2;
+                this.lineWidth = size === 'large' ? 6 : 3 + Math.random() * 3;
+                this.finished = false;
+            }
+
+            update() {
+                this.radius += this.speed;
+                this.alpha = 0.6 * (1 - this.radius / this.maxRadius);
+                if (this.radius >= this.maxRadius) {
+                    this.finished = true;
+                }
+            }
+
+            draw() {
+                // Outer ring
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(150, 0, 0, ${this.alpha})`;
+                ctx.lineWidth = this.lineWidth;
+                ctx.stroke();
+
+                // Middle ring
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius * 0.7, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(200, 0, 0, ${this.alpha * 0.6})`;
+                ctx.lineWidth = this.lineWidth * 0.7;
+                ctx.stroke();
+
+                // Inner ring
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius * 0.4, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(255, 0, 0, ${this.alpha * 0.8})`;
+                ctx.lineWidth = this.lineWidth * 0.4;
+                ctx.stroke();
+            }
+        }
+
+        function createFishRipples(y) {
+            const rippleCount = 25;
+            const spacing = width / rippleCount;
+            
+            for (let i = 0; i < rippleCount; i++) {
+                setTimeout(() => {
+                    const x = (i * spacing) + Math.random() * 100;
+                    const yPos = y + (Math.random() - 0.5) * 200;
+                    ripples.push(new Ripple(x, yPos, 'normal'));
+                    
+                    // Large ripples
+                    if (Math.random() > 0.7) {
+                        ripples.push(new Ripple(x, yPos, 'large'));
+                    }
+                }, i * 350);
+            }
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+            
+            // Update and draw ambient waves (always visible)
+            waves.forEach(wave => {
+                wave.update();
+                wave.draw();
+            });
+            
+            // Update and draw fish ripples
+            ripples = ripples.filter(ripple => !ripple.finished);
+            ripples.forEach(ripple => {
+                ripple.update();
+                ripple.draw();
+            });
+            
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        function swimFish() {
+            herringY = Math.random() * (height * 0.5) + height * 0.25;
+            herring.style.top = herringY + 'px';
+            herring.classList.remove('swimming');
+            void herring.offsetWidth;
+            herring.classList.add('swimming');
+            createFishRipples(herringY);
+            
+            setTimeout(() => {
+                herring.classList.remove('swimming');
+            }, 10000);
+        }
+
+        function updateCountdown() {
+            countdownSeconds--;
+            if (countdownSeconds < 0) countdownSeconds = 60;
+            
+            const mins = Math.floor(countdownSeconds / 60);
+            const secs = countdownSeconds % 60;
+            countdown.textContent = `Next appearance: ${mins}:${secs.toString().padStart(2, '0')}`;
+            
+            if (countdownSeconds === 60) {
+                swimFish();
+            }
+        }
+
+        swimFish();
+        setInterval(updateCountdown, 1000);
+    </script>
+</body>
+</html>
